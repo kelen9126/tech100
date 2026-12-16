@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#103b33">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>科技股盤中掃描 · 台股 TECH 100</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f1f5f3;color:#143b34;font:1rem/1.55 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:62rem;margin:auto;padding:1.25rem}
+header{background:#103b33;color:#fff;padding:1.5rem;border-radius:1.1rem}
+.brand,.row{display:flex;align-items:center;gap:.6rem}
+.brand{letter-spacing:.09em;color:#a5efd2;font-weight:650;font-size:.9rem}
+.row{justify-content:space-between;flex-wrap:wrap}
+h1{font-size:clamp(1.45rem,5vw,2rem);margin:.7rem 0 .25rem}
+button{font:inherit;font-size:.9rem;font-weight:600;border:0;border-radius:.65rem;background:#b2f2cd;color:#103b33;min-height:44px;padding:.6rem .9rem;cursor:pointer}
+button:disabled{opacity:.7;cursor:wait}
+small,time,footer{font-size:.875rem;display:block;color:#506860}
+time{color:#d1e8df}
+dl{display:grid;margin:0;gap:.5rem}
+header dl{grid-template-columns:repeat(3,1fr);margin-top:1.2rem;border-top:1px solid #407064;padding-top:.9rem}
+header dt{color:#d1e8df}
+dd{margin:0;font-weight:680}
+header dd{font-size:1.7rem}
+dt{font-size:.875rem}
+#notice,footer{padding:.9rem .3rem;font-size:.875rem}
+#notice{color:#506860}
+#notice.warn{color:#8a3c0a;font-weight:600}
+#results{display:grid;gap:.9rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,25rem),1fr))}
+article{background:#fff;border:1px solid #dae6e0;border-radius:1rem;padding:1rem}
+h2{margin:0;font-size:1.22rem}
+span{font-weight:600;color:#10634c;background:#e4f5ee;border-radius:.4rem;padding:.18rem .55rem;font-size:.875rem}
+p{margin:.45rem 0;color:#405b54}
+article dl{grid-template-columns:repeat(4,1fr);border-block:1px solid #e1eae6;padding:.75rem 0;margin:.9rem 0}
+article dt{color:#506860}
+article b{font-size:1.15rem}
+@media(max-width:480px){main{padding:.75rem}header{padding:1rem}article dl{grid-template-columns:1fr 1fr}button{padding:.55rem .7rem}}
+</style>
+<main>
+<header>
+<div class="row">
+<div class="brand"><svg width="30" height="26" viewBox="0 0 30 26" stroke="currentColor" stroke-width="2" fill="none" aria-hidden="true"><path d="M5 9v16m10-24v21M25 0v17"/><path stroke-width="6" d="M5 13v8m10-15v10m10-12v8"/></svg>台股 · TECH 100</div>
+<button id="refresh">重新讀取</button>
+</div>
+<h1>科技股盤中掃描</h1>
+<time id="last">正在讀取掃描結果…</time>
+<dl>
+<div><dt>掃描檔數</dt><dd id="scanned">—</dd></div>
+<div><dt>型態命中</dt><dd id="matched">—</dd></div>
+<div><dt>完成評估</dt><dd id="evaluated">—</dd></div>
+</dl>
+</header>
+<div id="notice" role="status"></div>
+<section id="results"></section>
+<footer>台北時間週一至週五 09:00–13:30 每 5 分鐘排程掃描。重新讀取只會取得最新發布的結果。行情與排程可能延遲，分時可能沿用前一交易日。模擬勝率僅供研究，無法預測實際獲利。</footer>
+</main>
+<script>
+const el=id=>document.getElementById(id);
+const price=n=>n.toLocaleString('zh-TW',{minimumFractionDigits:2,maximumFractionDigits:2});
+function add(parent,tag,text='',style=''){
+  const node=document.createElement(tag);
+  node.textContent=text;
+  node.className=style;
+  parent.append(node);
+  return node;
+}
+function render(data){
+  const age=Math.floor((Date.now()-Date.parse(data.time))/60000);
+  const note=[];
+  if(age>=15)note.push('上次掃描已超過 15 分鐘，請留意資料時間。');
+  if(data.scan_errors || data.check_errors)
+    note.push('掃描失敗 '+data.scan_errors+' 檔，評估失敗 '+data.check_errors+' 檔。');
+  el('notice').className=note.length?'warn':'';
+  if(!data.matched)note.push('本次沒有符合型態的股票。');
+  el('notice').textContent=note.join(' ') || '依命中型態數及量比排序';
+  el('last').dateTime=data.time;
+  el('last').textContent=data.time.slice(0,19).replace('T',' ')+' 掃描完成 · '+data.interval+' K';
+  el('scanned').textContent=data.scanned;
+  el('matched').textContent=data.matched;
+  el('evaluated').textContent=data.results.length;
+  const box=document.createDocumentFragment();
+  for(const r of data.results){
+    const card=add(box,'article');
+    const top=add(card,'div','','row');
+    add(top,'h2',r.symbol+(r.name===r.symbol?'':' '+r.name));
+    add(top,'span',r.status.replace('已突破可進場','已突破'));
+    add(card,'p',r.patterns.join(' · ').replace('創20日新高','接近或創 20 日高點'));
+    add(card,'small',r.date+' 日線收盤 '+price(r.close)+' ('+(r.change>0?'+':'')+r.change+'%)');
+    add(card,'small',r.volume.toLocaleString('zh-TW')+' 張 · '+r.ratio+' 倍均量');
+    const grid=add(card,'dl');
+    for(const [key,val] of [['參考價',r.price],['觸發',r.trigger],['停損',r.stop],['目標',r.target]]){
+      const group=add(grid,'div');
+      add(group,'dt',key);add(group,'dd',price(val));
+    }
+    const row=add(card,'div','','row');
+    add(row,'strong','模擬勝率');
+    add(row,'b',r.win+'%');
+    if(r.daily || r.fallback)add(card,'small',r.daily?'分時不足，採用日線估算。':'使用備援行情，資料可能延遲。');
+  }
+  el('results').replaceChildren(box);
+}
+async function refresh(){
+  if(el('refresh').disabled)return;
+  el('refresh').disabled=true;
+  try{
+    const res=await fetch('./data.json?t='+Date.now(),{cache:'no-store'});
+    if(!res.ok)throw Error();
+    render(await res.json());
+  }catch{
+    if(!el('last').dateTime)el('last').textContent='尚未取得掃描結果';
+    el('notice').className='warn';
+    el('notice').textContent='無法讀取最新結果，請稍後重試。';
+  }finally{el('refresh').disabled=false}
+}
+el('refresh').onclick=refresh;
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
+setInterval(()=>{if(!document.hidden)refresh()},60000);
+refresh();
+</script>
+</html>
